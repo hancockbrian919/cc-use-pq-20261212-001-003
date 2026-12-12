@@ -1,5 +1,5 @@
 import {DatabaseSync} from 'node:sqlite';
-import {desks} from '../devices/catalog.js';
+import {desks,units} from '../devices/catalog.js';
 import {ensure} from '../trials/rules.js';
 
 const decode = row => row && JSON.parse(row.value);
@@ -18,6 +18,7 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS desks (id TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS records (code TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY,signature TEXT NOT NULL,value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS unit_states (id TEXT PRIMARY KEY,value TEXT NOT NULL);
   `);
   const init=db.prepare('INSERT OR IGNORE INTO desks VALUES (?,?)');
   const selectDesk=db.prepare('SELECT value FROM desks WHERE id=?');
@@ -28,6 +29,9 @@ export function openStore(path) {
   const record=db.prepare('INSERT INTO records VALUES (?,?)');
   const selectOrder=db.prepare('SELECT signature,value FROM orders WHERE id=?');
   const order=db.prepare('INSERT INTO orders VALUES (?,?,?)');
+  const selectUnitState=db.prepare('SELECT id,value FROM unit_states WHERE id=?');
+  const selectUnitStates=db.prepare('SELECT id,value FROM unit_states ORDER BY rowid');
+  const upsertUnitState=db.prepare('INSERT INTO unit_states VALUES (?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value');
 
   function transaction(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -61,6 +65,16 @@ export function openStore(path) {
     ensure(row,404,'record','找不到这份体验记录');
     return row;
   }
+  function unitState(id) {
+    const row=selectUnitState.get(id);
+    return row?decode(row.value):null;
+  }
+  function unitStates() {
+    return selectUnitStates.all().map(row=>({id:row.id,...decode(row)}));
+  }
+  function saveState(id,value) {
+    upsertUnitState.run(id,JSON.stringify(value));
+  }
 
   function mutate(id, kind, key, input, transition) {
     ensure(typeof key==='string'&&/^[a-z0-9_-]{8,80}$/i.test(key),400,'key','操作号格式不正确');
@@ -71,10 +85,10 @@ export function openStore(path) {
         ensure(old.signature===signature,409,'different_order','操作号已用于另一项办理');
         return {...decode(old),reused:true};
       }
-      const {next,document}=transition(group(id));
+      const {next,document,response:custom}=transition(group(id));
       if (document) record.run(document.code,JSON.stringify(document));
       updateDesk.run(JSON.stringify(next),id);
-      const response={id,state:next.state,revision:next.revision,record:document?.code??null};
+      const response=custom??{id,state:next.state,revision:next.revision,record:document?.code??null};
       order.run(key,signature,JSON.stringify(response));
       return {...response,reused:false};
     });
@@ -82,7 +96,7 @@ export function openStore(path) {
   return {
     all:()=>selectDesks.all().map(decode),
     records:()=>selectRecords.all().map(decode),
-    group,signed,mutate,
+    group,signed,mutate,unitState,unitStates,saveState,
     close:()=>db.close(),
   };
 }

@@ -12,7 +12,7 @@ function information(unit) {
   const limits = [
     {
       label:'固件及序列号',
-      value:[unit.firmware,unit.serial].join(' · '),
+      value:[unit.firmware,unit.serial].join(' · ')+(unit.plan?'（计划 '+unit.plan+'）':''),
     },
     {
       label:'使用状态',

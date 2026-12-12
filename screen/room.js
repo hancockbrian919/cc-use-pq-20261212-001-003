@@ -2,7 +2,8 @@ import {get} from './api.js';
 import {action,box,button,heading,item,list,p,select} from './dom.js';
 
 function deviceLabel(device) {
-  return device.firmware+' 固件 · '+device.charge+'% 电量';
+  const plan=device.plan&&device.plan!==device.firmware?' · 计划升至 '+device.plan:'';
+  return device.firmware+' 固件 · '+device.charge+'% 电量 · 需电 '+device.requiredCharge+'%'+plan;
 }
 
 export async function room(host,id,events) {
@@ -21,6 +22,19 @@ export async function room(host,id,events) {
   let local;
   const field=select('scenario',work.scenarios.map(row=>({...row,disabled:!row.supported})),refresh);
   field.value=work.scenarios.find(row=>row.supported).id;
+  async function firmware(deviceId) {
+    local?.abort();
+    local=new AbortController();
+    const signal=AbortSignal.any([events.signal,local.signal]);
+    detail.textContent='正在读取固件批次…';
+    try {
+      const {firmwarePanel}=await import('./firmware.js');
+      if(signal.aborted) return;
+      await firmwarePanel(detail,deviceId,id,work.revision,{...events,signal});
+    } catch(error) {
+      if(!signal.aborted) detail.textContent=error.message;
+    }
+  }
   async function refresh() {
     local?.abort();
     local=new AbortController();
@@ -33,8 +47,11 @@ export async function room(host,id,events) {
       const cards=devices.map(row=>item(
         heading(3,row.title),p(deviceLabel(row),{class:'hint'}),
         p(row.ready?'可领取':row.reasons.join('、'),{'data-fit':row.id}),
-        action(button('领取样机',()=>events.dispatch(id,'choose',{device:row.id,scenario,revision:work.revision}),
-          {'data-device':row.id,disabled:!row.ready})),
+        action(
+          button('领取样机',()=>events.dispatch(id,'choose',{device:row.id,scenario,revision:work.revision}),
+            {'data-device':row.id,disabled:!row.ready}),
+          button('固件计划',()=>firmware(row.id),{class:'secondary','data-firmware-button':row.id}),
+        ),
       ));
       detail.replaceChildren(heading(3,'可选样机'),list(cards));
     } catch(error) {

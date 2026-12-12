@@ -36,6 +36,8 @@ function reading(model,path,params) {
   if (unit) return model.inspect(unit[1]);
   if (path==='/api/records') return model.records();
   if (path==='/api/compare') return model.comparison(params.get('left'),params.get('right'));
+  const firmware=path.match(/^\/api\/unit\/([a-z-]+)\/firmware$/);
+  if (firmware) return model.firmwareCandidates(firmware[1]);
   const record=path.match(/^\/api\/record\/([a-z]+-\d+)$/);
   if (record) return model.signed(record[1]);
   const match=path.match(/^\/api\/room\/([a-z]+)(?:\/(devices|sample|timeline))?$/);
@@ -73,7 +75,7 @@ export function http(model,directory) {
       const url=new URL(req.url,'http://localhost');
       const path=url.pathname;
       if (req.method==='POST') {
-        const match=path.match(/^\/api\/room\/([a-z]+)\/(choose|window|cancel|sign)$/);
+        const match=path.match(/^\/api\/room\/([a-z]+)\/(choose|window|cancel|sign|plan|renew|switch)$/);
         ensure(match,404,'route','没有此办理入口');
         const value=model.dispatch(match[1],match[2],req.headers['x-operation'],await body(req));
         return json(res,value.reused?200:201,value);

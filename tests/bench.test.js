@@ -47,12 +47,12 @@ function operator(model,room) {
 }
 
 test('catalog distinguishes physical fit, allowed space, charge, and capability',()=>{
-  assert.deepEqual(compatibility(north,iris,captions),{ready:true,reasons:[]});
+  assert.deepEqual(compatibility(north,iris,captions),{ready:true,reasons:[],requiredCharge:35});
   assert.deepEqual(compatibility(north,drained,captions).reasons,['电量不足以完成体验']);
   assert.deepEqual(compatibility(north,cobble,captions).reasons,['设备缺少任务能力']);
   assert.deepEqual(compatibility(south,iris,navigation).reasons,['场地不支持']);
   assert.deepEqual(compatibility(wide,sparrow,navigation).reasons,['样机佩戴范围不适配']);
-  assert.deepEqual(compatibility(south,loop,gestures),{ready:true,reasons:[]});
+  assert.deepEqual(compatibility(south,loop,gestures),{ready:true,reasons:[],requiredCharge:20});
   assert.deepEqual(compatibility(north,iris,captions,false).reasons,['样机正在另一体验位使用']);
   assert.deepEqual(compatibility(north,loop,captions).reasons,['设备缺少任务能力']);
   assert.deepEqual(compatibility(wide,drained,captions).reasons,['场地不支持','电量不足以完成体验']);

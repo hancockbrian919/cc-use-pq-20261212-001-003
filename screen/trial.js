@@ -34,10 +34,28 @@ export async function trial(host,work,events) {
       if(!signal.aborted) detail.textContent=error.message;
     }
   }
-  host.replaceChildren(heading(3,session.title,{'data-trial':true}),
-    p('样机 '+work.device+' · 参考体验 '+session.minutes+' 分钟'),
-    form.block,action(button('查看采样',inspect,{'data-sample':true}),
+  const {planBanner}=await import('./firmware.js');
+  if(events.signal.aborted) return;
+  const banner=planBanner(work,events);
+  const openPlan=button('固件计划',async()=>{
+    const {firmwarePanel}=await import('./firmware.js');
+    const panel=document.createElement('div');
+    // 面板使用独立信号：主界面每次办理都会重渲染并中止旧信号，
+    // 这里不与 events.signal 组合，避免续办/转版后面板读取被误中止。
+    const local=new AbortController();
+    host.append(panel);
+    await firmwarePanel(panel,work.device,work.id,work.revision,{...events,signal:local.signal});
+  },{class:'secondary','data-held-firmware':work.device});
+  host.replaceChildren(
+    heading(3,session.title,{'data-trial':true}),
+    p('样机 '+work.device+' · 固件 '+work.firmware+' · 参考体验 '+session.minutes+' 分钟',
+      {'data-trial-firmware':work.firmware}),
+    work.notice?p('固件变更提示：'+work.notice,{class:'problem','data-firmware-notice':true}):null,
+    ...(banner?[banner]:[]),
+    form.block,
+    action(button('查看采样',inspect,{'data-sample':true}),
       button('保存区间',()=>{if(form.valid())void send('window',form.input());},{class:'secondary','data-window':true}),
-      button('归还样机',()=>send('cancel'),{class:'secondary','data-cancel':true})),
+      button('归还样机',()=>send('cancel'),{class:'secondary','data-cancel':true}),
+      openPlan),
     detail,action(sign));
 }

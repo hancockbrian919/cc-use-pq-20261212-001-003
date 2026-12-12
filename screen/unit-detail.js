@@ -32,6 +32,8 @@ export function showUnit(host,unit) {
   const [low,high]=unit.range;
   host.replaceChildren(
     heading(2,unit.title,{'data-unit':unit.id}),
+    p('当前固件 '+unit.firmware+(unit.firmwareTitle?'（'+unit.firmwareTitle+'）':'')+
+      (unit.plan?' · 待生效计划 '+unit.plan:''),{'data-unit-firmware':unit.firmware}),
     p('佩戴范围 '+low+' 至 '+high),
     p(unit.holder?'当前在 '+unit.holder.name+' 试用':'目前在柜'),
     meter(unit),

@@ -56,6 +56,41 @@ export const desks = [
   {id:'wide',title:'宽廊体验位',spaces:['walking','table'],fit:66},
 ];
 
+// 同名设备的分批固件升级：版本号不同，但仍是同一系列样机。
+// extraCharge 是新版相对任务基准耗电额外要求的百分点；tuning 只改变新版真正兑现的任务表现。
+export const firmwareRoadmap = [
+  {
+    family:'虹膜',
+    versions:[
+      {firmware:'2.0',title:'虹膜旧版字幕固件',extraCharge:0,
+        notice:'2.0 沿用旧版字幕能力，耗电要求与已签发试用一致。',
+        tuning:{captions:{lag:0,quality:0}}},
+      {firmware:'2.1',title:'虹膜稳定字幕固件',extraCharge:0,
+        notice:'2.1 维持已签发的字幕能力承诺，耗电要求不变。',
+        tuning:{captions:{lag:0,quality:0}}},
+      {firmware:'3.0',title:'虹膜新版增强字幕固件',extraCharge:8,
+        notice:'3.0 为新版增强字幕：字幕响应更快、信号更稳，但耗电要求提高 8 个百分点。',
+        tuning:{captions:{lag:-60,quality:6}}},
+    ],
+  },
+];
+
+export function familyRoadmap(family) {
+  return firmwareRoadmap.find(row=>row.family===family)??null;
+}
+
+export function profileByFirmware(family,firmware,skills) {
+  const roadmap=familyRoadmap(family);
+  const version=roadmap?.versions.find(row=>row.firmware===firmware);
+  if (!version) return {firmware,title:String(firmware),skills,extraCharge:0,tuning:{},notice:''};
+  return {firmware:version.firmware,title:version.title,skills,
+    extraCharge:version.extraCharge,tuning:version.tuning,notice:version.notice};
+}
+
+export function profileFor(unit) {
+  return profileByFirmware(unit.family,unit.firmware,unit.skills);
+}
+
 function get(rows,id) {
   return rows.find(row=>row.id===id);
 }
@@ -63,14 +98,32 @@ export const scenarioBy = id => get(scenarios,id);
 export const deviceBy = id => get(units,id);
 export const deskBy = id => get(desks,id);
 
-export function compatibility(desk, device, scenario, available = true) {
+export function compatibility(desk, device, scenario, available = true, profile = profileFor(device)) {
   const reasons = [];
   if (!desk.spaces.includes(scenario.space)) reasons.push('场地不支持');
   if (desk.fit < device.minFit || desk.fit > device.maxFit) reasons.push('样机佩戴范围不适配');
-  if (scenario.skills.some(skill=>!device.skills.includes(skill))) reasons.push('设备缺少任务能力');
-  if (device.charge < scenario.charge) reasons.push('电量不足以完成体验');
+  const skills=profile?.skills??device.skills;
+  if (scenario.skills.some(skill=>!skills.includes(skill))) reasons.push('设备缺少任务能力');
+  const requiredCharge=scenario.charge+(profile?.extraCharge??0);
+  if (device.charge < requiredCharge) reasons.push('电量不足以完成体验');
   if (!available) reasons.push('样机正在另一体验位使用');
-  return {ready:!reasons.length,reasons};
+  return {ready:!reasons.length,reasons,requiredCharge};
+}
+
+export function firmwareOptions(unit) {
+  const roadmap=familyRoadmap(unit.family);
+  if (!roadmap) return {family:unit.family,firmware:unit.firmware,plan:null,candidates:[]};
+  return {
+    family:unit.family,
+    firmware:unit.firmware,
+    roadmap:roadmap.versions.map(version=>({
+      firmware:version.firmware,title:version.title,
+      extraCharge:version.extraCharge,notice:version.notice,
+      skills:profileByFirmware(unit.family,version.firmware,unit.skills).skills,
+      tuning:version.tuning[Object.keys(version.tuning)[0]]??null,
+      current:version.firmware===unit.firmware,
+    })),
+  };
 }
 
 export function suggestions(desk, scenario, used) {
@@ -80,12 +133,14 @@ export function suggestions(desk, scenario, used) {
   });
 }
 
-export function demoSignals(scenario, device) {
+export function demoSignals(scenario, device, profile = profileFor(device)) {
+  const tune=profile.tuning?.[scenario.id]??{lag:0,quality:0};
+  const clamp=(low,high,value)=>Math.min(high,Math.max(low,value));
   return events[scenario.id].map((event,index) => ({
     id:'S'+(index+1),
     second:event.at,
-    response:Math.max(0,event.lag+device.offset),
-    quality:Math.min(100,Math.max(0,event.signal-Math.round(device.offset/27))),
+    response:clamp(0,100000,Math.max(0,event.lag+device.offset)+(tune.lag??0)),
+    quality:clamp(0,100,event.signal-Math.round(device.offset/27)+(tune.quality??0)),
     registered:event.action,
   }));
 }

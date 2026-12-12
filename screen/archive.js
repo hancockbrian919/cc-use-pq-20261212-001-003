@@ -21,15 +21,26 @@ export async function archive(host,signal,selected) {
     if(scope.aborted) return;
     const metrics=box();
     showSample(metrics,data.summary);
-    detail.replaceChildren(heading(3,data.deviceName,{'data-record':data.code}),
-      p(data.scenarioTitle+' · 固件 '+data.firmware+' · '+data.serial),
-      p('签发 '+data.at),metrics,action(node('a',{href:'/api/record/'+code+'.txt',download:true},'下载体验记录')));
+    const basis=data.basis;
+    detail.replaceChildren(
+      heading(3,data.deviceName,{'data-record':data.code}),
+      p(data.scenarioTitle+' · 固件 '+data.firmware+
+        (data.firmwareTitle?'（'+data.firmwareTitle+'）':'')+' · '+data.serial,
+        {'data-record-firmware':data.firmware}),
+      p('实际能力 '+data.capabilities.skills.join('、'),{'data-record-skills':true}),
+      basis?p('采样依据 同一任务 '+basis.scenario+'，'+basis.window.from+' 至 '+basis.window.through+
+        ' 秒 · 耗电要求 '+basis.requiredCharge+'%',{'data-record-basis':true}):null,
+      data.firmwareNotice?p('固件说明 '+data.firmwareNotice,{class:'hint'}):null,
+      p('签发 '+data.at),metrics,
+      action(node('a',{href:'/api/record/'+code+'.txt',download:true},'下载体验记录')));
   });
-  const visible=items.map(row=>item(heading(3,row.deviceName),p(row.scenarioTitle),
-    p('签发 '+row.at,{class:'hint'}),
+  const visible=items.map(row=>item(
+    heading(3,row.deviceName),
+    p(row.scenarioTitle),
+    p('固件 '+row.firmware+' · 签发 '+row.at,{class:'hint','data-archive-firmware':row.firmware}),
     action(button('查看记录',()=>inspect(row.code),{'data-detail':row.code}))));
   const select=(name,initial)=>node('select',{name},...items.map((row,i)=>node('option',
-    {value:row.code,selected:i===initial},row.code+' · '+row.deviceName)));
+    {value:row.code,selected:i===initial},row.code+' · '+row.deviceName+' · '+row.firmware)));
   const left=select('left',0);
   const right=select('right',1);
   const comparison=button('比较记录',()=>run(async scope=>{

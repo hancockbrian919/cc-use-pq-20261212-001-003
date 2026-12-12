@@ -1,4 +1,4 @@
-import {demoSignals} from '../devices/catalog.js';
+import {demoSignals,profileFor} from '../devices/catalog.js';
 
 const quotient = (numerator,denominator) => denominator ? Math.round(numerator*1000/denominator)/10 : null;
 
@@ -29,8 +29,8 @@ function aggregate(rows) {
   };
 }
 
-export function observations(scenario,device,window) {
-  const source=demoSignals(scenario,device);
+export function observations(scenario,device,window,profile=profileFor(device)) {
+  const source=demoSignals(scenario,device,profile);
   const included=source.filter(row=>row.second>=window.from && row.second<window.through)
     .map(row=>({...row,result:classify(row,scenario)}));
   const outcome=aggregate(included);
@@ -49,6 +49,8 @@ function evidenceDelta(left,right) {
     const other=rightSignals.get(row.id);
     return {
       id:row.id,second:row.second,left:row.result,right:other?.result??'excluded',
+      sameBasis:Boolean(other),
+      basis:other?row.second+' 秒同一任务事件':'仅一侧采样区间包含',
       lagDifference:other?.result==='valid'&&row.result==='valid' ? other.response-row.response : null,
     };
   });
@@ -67,8 +69,24 @@ export function compareRuns(left,right) {
   if (!compatible) return {comparable:false,reason:'两次签发采用的任务或采样区间不同'};
   const a=left.summary;
   const b=right.summary;
+  const crossVersion=left.firmware!==right.firmware;
+  const leftSkills=left.capabilities?.skills??[];
+  const rightSkills=right.capabilities?.skills??[];
+  const capabilityChanges=crossVersion
+    ? [...new Set([...leftSkills,...rightSkills])]
+        .filter(skill=>leftSkills.includes(skill)!==rightSkills.includes(skill))
+        .map(skill=>({
+          skill,
+          left:leftSkills.includes(skill)?'支持':'不支持',
+          right:rightSkills.includes(skill)?'支持':'不支持',
+        }))
+    : [];
   return {
     comparable:true,
+    crossVersion,
+    sameBasis:true,
+    basis:'同一任务 '+left.scenario+'，同一采样区间 '+left.window.from+'–'+left.window.through+' 秒',
+    capabilityChanges,
     outcome:outcome(a,b),
     common:a.included.length,
     numberOfSharedSuccesses:evidenceDelta(a,b).filter(row=>row.lagDifference!==null).length,

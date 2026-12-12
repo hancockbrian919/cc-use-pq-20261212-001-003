@@ -1,19 +1,21 @@
-import {compatibility,desks,scenarios,units} from './catalog.js';
+import {compatibility,desks,scenarios,units,profileByFirmware} from './catalog.js';
 
-export function unitOverview(work) {
+export function unitOverview(work, resolver = id => units.find(unit => unit.id === id)) {
   const occupied = new Map();
   for (const row of work) {
     if (row.state === 'held') occupied.set(row.device,row.id);
   }
 
-  return units.map(unit => {
+  return units.map(base => {
+    const unit = resolver(base.id) ?? base;
     const holder = desks.find(desk => desk.id === occupied.get(unit.id));
     const counters = {supported: 0, total: 0, available: 0};
+    const profile = profileByFirmware(unit.family,unit.firmware,unit.skills);
     const stations = desks.map(desk => {
       const available = !holder || holder.id === desk.id;
       const choices = scenarios.filter(scene => desk.spaces.includes(scene.space));
       const checks = choices.map(scene => {
-        const physical = compatibility(desk,unit,scene);
+        const physical = compatibility(desk,unit,scene,true,profile);
         counters.total++;
         if (physical.ready) counters.supported++;
         if (physical.ready && available) counters.available++;
@@ -41,6 +43,10 @@ export function unitOverview(work) {
       family: unit.family,
       serial: unit.serial,
       firmware: unit.firmware,
+      baseFirmware: base.firmware,
+      firmwareTitle: unit.firmwareTitle,
+      plan: unit.plan ?? null,
+      extraCharge: unit.extraCharge ?? 0,
       charge: unit.charge,
       range: [unit.minFit,unit.maxFit],
       holder: holder ? {id:holder.id,name:holder.title} : null,
